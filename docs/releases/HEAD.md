@@ -2,6 +2,9 @@
 
 ## Operation
 
+- Dependabot opens only security updates, for the actions as well as the
+  Go modules; the monthly version updates of the actions are off
+  (`.github/dependabot.yml`, docs/release.md).
 - `daily.yml` and `monthly.yml` report their start and result to
   Healthchecks.io (secrets `HEALTHCHECKS_DAILY_URL` and
   `HEALTHCHECKS_MONTHLY_URL`), which alerts when a run failed or did not

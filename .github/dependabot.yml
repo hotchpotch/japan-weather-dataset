@@ -1,12 +1,11 @@
 version: 2
 
-# Actions: version updates once a month, grouped into one pull request,
-# after a 7-day cooldown; Dependabot regenerates
-# .github/workflows/actions.lock in the same PR. The update workflows use no
-# actions, so a merge needs no release.
-# Go modules: security updates only (`open-pull-requests-limit: 0` disables
-# version updates; security updates have their own limit and still open pull
-# requests).
+# Security updates only, for the actions and the Go modules:
+# `open-pull-requests-limit: 0` disables version updates, while security
+# updates have their own limit and still open pull requests. They need the
+# repository's Dependabot alerts and security updates to be enabled. An
+# actions update must also regenerate .github/workflows/actions.lock
+# (`gh actions-lock`) if Dependabot leaves it unchanged.
 # Review every PR like any change (CI must pass). Dependabot has no security
 # updates for Docker base images, and the hf CLI is pinned in the Dockerfile
 # and the scripts: refresh those by hand.
@@ -17,6 +16,7 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    open-pull-requests-limit: 0
     groups:
       actions:
         patterns: ["*"]
