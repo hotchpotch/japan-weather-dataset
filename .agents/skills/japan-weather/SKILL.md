@@ -73,8 +73,8 @@ Columns, daily vs hourly, the hour convention and `manifest.json`:
   current month are fetched again; recent values are preliminary and JMA
   revises them for days). The previous month is fetched again on the 1st of
   the next month (20:00 JST) and once more a month later, when it is merged
-  into its year file; older years are treated as final (JMA's announced
-  corrections are not applied yet).
+  into its year file; older years change only when JMA announces a
+  correction, which is applied by hand for the stations and days named.
 - Days after `year_files_through` are in month files and may still change.
 - Details and how to fetch days newer than the Hub yourself (`jwd month`
   with Go or Docker):

@@ -35,6 +35,8 @@ Commands:
   monthly    monthly run on a dataset directory without the crawl state:
              stations, the last two months again, the oldest month file
              into its year file (see docs/operations.md)
+  refetch    fetch given stations and days of a dataset directory again
+             without the crawl state (announced corrections)
   export     write the dataset (Parquet + dataset card) to a directory
   month      update the current month files of a dataset directory
              without the crawl state (e.g. on GitHub Actions)
@@ -119,7 +121,7 @@ const (
 	exitMaintenance = 5 // the service is under maintenance
 	exitQuota       = 6 // the self-imposed request limit was reached
 	exitMissingDays = 7 // month: days are missing beyond -max-gap-days
-	exitRowLoss     = 8 // monthly: the refetch removed many rows of an ended month
+	exitRowLoss     = 8 // monthly, refetch: the refetch removed many rows of a month
 )
 
 func exitCode(err error) int {
@@ -157,8 +159,8 @@ func accessState(err error) store.AccessState {
 
 func runCommand(ctx context.Context, g global, log *slog.Logger, cmd string, args []string) (err error) {
 	dataDir := g.dataDir
-	if cmd == "month" || cmd == "monthly" {
-		// month and monthly work from the dataset files only; their state
+	if cmd == "month" || cmd == "monthly" || cmd == "refetch" {
+		// month, monthly and refetch work from the dataset files only; their state
 		// is temporary.
 		tmp, err := os.MkdirTemp("", "jwd-"+cmd+"-")
 		if err != nil {
@@ -218,7 +220,7 @@ func runCommand(ctx context.Context, g global, log *slog.Logger, cmd string, arg
 		MaxRequestsPer24h: g.maxPerDay,
 	}
 	switch cmd {
-	case "stations", "probe", "backfill", "update", "monthly":
+	case "stations", "probe", "backfill", "update", "monthly", "refetch":
 		defer func() {
 			if errors.Is(err, context.Canceled) {
 				return
@@ -236,11 +238,11 @@ func runCommand(ctx context.Context, g global, log *slog.Logger, cmd string, arg
 			writeStatus(st, log, state, cmd, client, lastEvent, msg)
 		}()
 	}
-	// The dataset directory and -dry-run of month and monthly, for the job
-	// summary.
+	// The dataset directory and -dry-run of month, monthly and refetch, for
+	// the job summary.
 	var dataset *string
 	var dryRun *bool
-	if cmd == "month" || cmd == "monthly" {
+	if cmd == "month" || cmd == "monthly" || cmd == "refetch" {
 		start := time.Now()
 		defer func() {
 			s := runSummary{cmd: cmd, err: err, dryRun: dryRun != nil && *dryRun, elapsed: time.Since(start),
@@ -313,6 +315,37 @@ func runCommand(ctx context.Context, g global, log *slog.Logger, cmd string, arg
 		dryRun = fs.Bool("dry-run", false, "print the plan without requesting or writing")
 		fs.Parse(args)
 		return c.Monthly(ctx, crawl.MonthlyOptions{Dataset: *dataset, SkipStations: *skipStations, AllowRowLoss: *allowRowLoss, DryRun: *dryRun})
+
+	case "refetch":
+		dataset = fs.String("dataset", env("JWD_EXPORT_DIR", "dataset"), "dataset directory with stations, homogeneity breaks, manifest.json, the month files and the year files from the year of -from (env JWD_EXPORT_DIR)")
+		freqs := fs.String("frequency", "daily,hourly", "comma separated frequencies")
+		ids := fs.String("stations", "", "comma separated station IDs (required)")
+		from := fs.String("from", "", "first day to fetch again, YYYY-MM-DD (required)")
+		to := fs.String("to", "", "last day to fetch again, YYYY-MM-DD (required)")
+		allowRowLoss := fs.Bool("allow-row-loss", false, "export even when the refetch removed many rows of a station-month")
+		dryRun = fs.Bool("dry-run", false, "print the plan without requesting or writing")
+		fs.Parse(args)
+		o := crawl.RefetchOptions{Dataset: *dataset, AllowRowLoss: *allowRowLoss, DryRun: *dryRun}
+		for _, id := range strings.Split(*ids, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				o.Stations = append(o.Stations, id)
+			}
+		}
+		for _, name := range strings.Split(*freqs, ",") {
+			f, err := obsdl.ParseFrequency(strings.TrimSpace(name))
+			if err != nil {
+				return err
+			}
+			o.Frequencies = append(o.Frequencies, f)
+		}
+		var err error
+		if o.From, err = time.Parse(time.DateOnly, *from); err != nil {
+			return fmt.Errorf("-from: %w", err)
+		}
+		if o.To, err = time.Parse(time.DateOnly, *to); err != nil {
+			return fmt.Errorf("-to: %w", err)
+		}
+		return c.Refetch(ctx, o)
 
 	case "export":
 		out := fs.String("out", env("JWD_EXPORT_DIR", "dataset"), "output directory (env JWD_EXPORT_DIR)")

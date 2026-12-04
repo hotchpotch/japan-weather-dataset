@@ -10,7 +10,18 @@
   `HEALTHCHECKS_MONTHLY_URL`), which alerts when a run failed or did not
   happen (docs/operations.md, "Monitoring").
 
+- `jwd refetch` fetches given stations and days of a dataset directory
+  again without the crawl state, and `scripts/jwd-refetch.sh` applies it
+  to the Hub, for JMA's announced corrections of data older than the
+  monthly run fetches (docs/operations.md, "Announced corrections").
+- The scripts let variables set in the environment take precedence over
+  `.env`; before, `.env` overrode them (e.g. `JWD_EXPORT_DIR`).
+
 ## Dataset
+
+- JMA's corrections of the wind direction of 熊谷, 仙台, 室蘭 and 宇都宮
+  (announced 2026-11-17 to 12-03, from 2026-08-25) are applied to the
+  2026 year file and the November month file.
 
 - The dataset card is shorter: a summary, links to docs/dataset.md, the
   entry point for AI agents (`docs/usage.md`) and the Japanese
