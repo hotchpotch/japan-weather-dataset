@@ -31,9 +31,9 @@ type MonthlyOptions struct {
 	DryRun       bool
 }
 
-// ErrRowLoss means the refetch removed many rows of a month that the export
-// would settle; nothing is written.
-var ErrRowLoss = errors.New("the refetch removed rows of ended months")
+// ErrRowLoss means the refetch removed many rows of a month (see
+// checkRowLoss and checkRefetchLoss); nothing is written.
+var ErrRowLoss = errors.New("the refetch removed many rows of a month")
 
 // A station-month counts as lost when the refetch removed at least these
 // rows (two days) and more than a tenth of them. Smaller changes are
@@ -179,7 +179,10 @@ func (c *Crawler) Monthly(ctx context.Context, o MonthlyOptions) error {
 // loadDataset imports the stations, the homogeneity breaks and the year
 // and month files of the years from the year of from to the year of to.
 // A month file of an earlier year would be merged into a year file that
-// was not loaded, so it is an error.
+// was not loaded, so it is an error. So is a month file of a month the
+// year files already hold (year_files_through of manifest.json): a file
+// left in the directory from an earlier run, whose rows would be stored
+// twice.
 func (c *Crawler) loadDataset(ctx context.Context, dir string, from, to time.Time) error {
 	stationsPath := filepath.Join(dir, "stations", "stations.parquet")
 	if _, err := os.Stat(stationsPath); err != nil {
@@ -203,8 +206,9 @@ func (c *Crawler) loadDataset(ctx context.Context, dir string, from, to time.Tim
 	for _, f := range []obsdl.Frequency{obsdl.Daily, obsdl.Hourly} {
 		// The year files the manifest lists must be here: the export
 		// rewrites them from what was loaded.
+		var through time.Time
 		if fm := manifestFor(manifest, f); fm != nil && fm.YearFilesThrough != "" {
-			through, err := time.Parse(time.DateOnly, fm.YearFilesThrough)
+			through, err = time.Parse(time.DateOnly, fm.YearFilesThrough)
 			if err != nil {
 				return fmt.Errorf("manifest.json: %w", err)
 			}
@@ -220,6 +224,10 @@ func (c *Crawler) loadDataset(ctx context.Context, dir string, from, to time.Tim
 			return err
 		}
 		for m, p := range months {
+			if !through.IsZero() && !m.After(through) {
+				return fmt.Errorf("month file %s is of a month the year files already hold (manifest.json: through %s); it is left from an earlier run: use an empty dataset directory",
+					p, through.Format(time.DateOnly))
+			}
 			if m.Year() < from.Year() {
 				return fmt.Errorf("month file %s is older than the monthly run reads (from %d); export it from the full crawl state", p, from.Year())
 			}

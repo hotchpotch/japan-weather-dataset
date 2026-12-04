@@ -12,8 +12,14 @@
 
 - `jwd refetch` fetches given stations and days of a dataset directory
   again without the crawl state, and `scripts/jwd-refetch.sh` applies it
-  to the Hub, for JMA's announced corrections of data older than the
-  monthly run fetches (docs/operations.md, "Announced corrections").
+  to the Hub from a temporary directory, for JMA's announced corrections
+  of data older than the monthly run fetches (docs/operations.md,
+  "Announced corrections").
+- `jwd monthly` and `jwd refetch` refuse a month file of a month the year
+  files already hold, and the import refuses files that hold a row twice;
+  `jwd-monthly.sh` refuses a work directory that is not empty. A stale
+  month file in the work directory had duplicated October in the 2026
+  year files on the Hub for about two minutes (2026-12-04, fixed).
 - The scripts let variables set in the environment take precedence over
   `.env`; before, `.env` overrode them (e.g. `JWD_EXPORT_DIR`).
 

@@ -46,6 +46,13 @@ func TestMonthlyFrom(t *testing.T) {
 // exports it and returns the dataset directory.
 func fullDataset(t *testing.T, at time.Time) string {
 	t.Helper()
+	return fullDatasetWith(t, at, false)
+}
+
+// fullDatasetWith is fullDataset, with hourly data of the same days when
+// hourly is set.
+func fullDatasetWith(t *testing.T, at time.Time, hourly bool) string {
+	t.Helper()
 	ctx := context.Background()
 	s, err := store.Open(t.TempDir())
 	if err != nil {
@@ -65,7 +72,11 @@ func fullDataset(t *testing.T, at time.Time) string {
 		if err := s.SaveCoverage(ctx, st.ID, obsdl.Daily, store.Coverage{FirstYear: 2025, LastYear: at.Year(), Categories: rain, ProbedAt: probed}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SaveCoverage(ctx, st.ID, obsdl.Hourly, store.Coverage{Categories: rain, ProbedAt: probed}); err != nil {
+		hcov := store.Coverage{Categories: rain, ProbedAt: probed}
+		if hourly {
+			hcov.FirstYear, hcov.LastYear = 2025, at.Year()
+		}
+		if err := s.SaveCoverage(ctx, st.ID, obsdl.Hourly, hcov); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,6 +87,11 @@ func fullDataset(t *testing.T, at time.Time) string {
 	}
 	if err := c.Backfill(ctx, BackfillOptions{Frequency: obsdl.Daily, FromYear: 2025, ToYear: at.Year()}); err != nil {
 		t.Fatal(err)
+	}
+	if hourly {
+		if err := c.Backfill(ctx, BackfillOptions{Frequency: obsdl.Hourly, FromYear: 2025, ToYear: at.Year()}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := s.DB.Exec(`INSERT INTO breaks VALUES ('a0001', 'daily', 'rain', DATE '2025-06-01', 0)`); err != nil {
 		t.Fatal(err)

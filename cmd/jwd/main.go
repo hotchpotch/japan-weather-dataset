@@ -325,6 +325,11 @@ func runCommand(ctx context.Context, g global, log *slog.Logger, cmd string, arg
 		allowRowLoss := fs.Bool("allow-row-loss", false, "export even when the refetch removed many rows of a station-month")
 		dryRun = fs.Bool("dry-run", false, "print the plan without requesting or writing")
 		fs.Parse(args)
+		if fs.NArg() > 0 {
+			// The flag package stops at the first argument that is not a
+			// flag; the flags after it (e.g. -dry-run) would be ignored.
+			return fmt.Errorf("refetch: unexpected arguments: %s", strings.Join(fs.Args(), " "))
+		}
 		o := crawl.RefetchOptions{Dataset: *dataset, AllowRowLoss: *allowRowLoss, DryRun: *dryRun}
 		for _, id := range strings.Split(*ids, ",") {
 			if id = strings.TrimSpace(id); id != "" {

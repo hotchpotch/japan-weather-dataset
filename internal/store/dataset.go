@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -52,11 +54,15 @@ SELECT station_id, frequency, element, date, hour FROM read_parquet(%s, hive_par
 	return nil
 }
 
+// ErrDuplicateRows means the imported files hold a row key more than once.
+var ErrDuplicateRows = errors.New("duplicate rows")
+
 // ImportRows splits exported files (rows of any stations and dates, with
 // updated_at) into chunks, so that later fetches merge with these rows like
 // with rows fetched before. The files of a year (its year file and month
 // files) must be imported in one call: a chunk holds a station-year and is
-// replaced by each call. It returns the number of rows.
+// replaced by each call. Files that hold a row key more than once are
+// rejected with ErrDuplicateRows. It returns the number of rows.
 func (s *Store) ImportRows(ctx context.Context, f obsdl.Frequency, paths ...string) (int, error) {
 	if len(paths) == 0 {
 		return 0, nil
@@ -79,6 +85,21 @@ SELECT * FROM read_parquet([%s], hive_partitioning = false, union_by_name = true
 		return 0, fmt.Errorf("read %s: %w", strings.Join(paths, ", "), err)
 	}
 	defer conn.ExecContext(context.WithoutCancel(ctx), "DROP TABLE IF EXISTS "+table)
+	// The files must not overlap: a row twice (e.g. a month file left beside
+	// the year file it went into) would be stored and exported twice.
+	key := "station_id, date"
+	if f == obsdl.Hourly {
+		key += ", hour"
+	}
+	var dups int
+	var example sql.NullString
+	if err := conn.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(*), min(concat_ws(' ', %s)) FROM (
+SELECT %s FROM %s GROUP BY ALL HAVING count(*) > 1)`, key, key, table)).Scan(&dups, &example); err != nil {
+		return 0, err
+	}
+	if dups > 0 {
+		return 0, fmt.Errorf("%w: %d %s keys more than once in %s (e.g. %s)", ErrDuplicateRows, dups, f, strings.Join(paths, ", "), example.String)
+	}
 	rows, err := conn.QueryContext(ctx, fmt.Sprintf(`SELECT station_id, year(date)::INTEGER, min(date), max(date), count(*)::INTEGER, max(updated_at)
 FROM %s GROUP BY ALL ORDER BY ALL`, table))
 	if err != nil {
