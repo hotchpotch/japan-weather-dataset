@@ -15,10 +15,13 @@ set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 if [ -f "$root/.env" ]; then
+  # Variables set in the environment take precedence over .env.
+  env_before=$(export -p)
   set -a
   # shellcheck disable=SC1091
   . "$root/.env"
   set +a
+  eval "$env_before"
 fi
 image=${JWD_IMAGE:?JWD_IMAGE is not set (e.g. ghcr.io/hotchpotch/japan-weather-dataset:latest)}
 data=${JWD_DATA_DIR:?JWD_DATA_DIR is not set}

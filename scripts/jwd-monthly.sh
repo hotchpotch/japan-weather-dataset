@@ -15,10 +15,13 @@ set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 if [ -f "$root/.env" ]; then
+  # Variables set in the environment take precedence over .env.
+  env_before=$(export -p)
   set -a
   # shellcheck disable=SC1091
   . "$root/.env"
   set +a
+  eval "$env_before"
 fi
 repo=${HF_DATASET_REPO:?HF_DATASET_REPO is not set}
 out=${JWD_EXPORT_DIR:-dataset}

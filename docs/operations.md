@@ -1,9 +1,10 @@
 # Operation: daily and monthly updates
 
 > **Status.** Implemented: the file layout with month files, `manifest.json`,
-> `jwd month` and `jwd monthly` with their GitHub Actions workflows, and the
-> released image that runs both. Planned, not implemented yet: `jwd refetch`,
-> `jwd corrections` (JMA's announced corrections), `jwd latest`, the
+> `jwd month` and `jwd monthly` with their GitHub Actions workflows, the
+> released image that runs both, and `jwd refetch` (run by hand for JMA's
+> announced corrections). Planned, not implemented yet:
+> `jwd corrections` (tracking the announcements), `jwd latest`, the
 > `status` column and the `corrections` output (marked "planned" below).
 > When a planned part is implemented, update this document (and README /
 > dataset.md) to describe what was actually built, and remove its "planned"
@@ -297,7 +298,7 @@ refetch needs the crawl state (`jwd update` with `-refresh-jobs`).
 Planned additions to the monthly run: fetch `correctHistory.json` and
 record entries not seen before as `pending` (see below).
 
-## Announced corrections (planned, done by an AI agent)
+## Announced corrections (done by an AI agent or a person)
 
 The entries of `correctHistory.json` are free text in Japanese, e.g.
 「2026年9月21日〜24日の通信障害で集信できなかった千葉県のアメダスを復元」 or
@@ -305,11 +306,25 @@ The entries of `correctHistory.json` are free text in Japanese, e.g.
 and elements needs judgement, so an AI agent (or a person) does it; the
 program provides the tools:
 
-- `jwd corrections list`: pending entries.
-- `jwd refetch -frequency daily|hourly -stations ID,… -from YYYY-MM-DD -to YYYY-MM-DD`:
-  refetch exactly that range (same code path as backfill/update).
-- `jwd corrections mark <id> -applied|-ignored -note "…"`: record the
-  outcome (stations, period, changed rows, reason).
+- `jwd corrections list` (planned): pending entries. Until it exists, read
+  `correctHistory.json` (one GET; entries newer than the last check).
+- `jwd refetch -dataset DIR -stations ID,… -from YYYY-MM-DD -to YYYY-MM-DD [-frequency daily,hourly] [-allow-row-loss] [-dry-run]`:
+  fetch exactly that range again, without the crawl state, like `jwd
+  monthly`: it loads the stations, the homogeneity breaks, all month files
+  and the year files from the year of `-from` to yesterday's year from
+  DIR, refetches all elements of the stations (rows that did not change
+  keep their `updated_at`), stops with exit code 8 when a station-month
+  lost at least two days of rows and more than a tenth of them, and
+  exports the loaded years into DIR. `-to` must not be after the latest
+  date of the dataset (newer days are the daily run's).
+  `scripts/jwd-refetch.sh -stations … -from … -to … -note "…"` downloads
+  these files from the Hub into an empty `JWD_EXPORT_DIR`, runs it and
+  uploads the result (the note goes into the commit message); with
+  `-dry-run` it prints the plan only. Do not run it while a daily or
+  monthly run is uploading: the last upload wins (the next daily run
+  repairs the current month, nothing repairs an older file).
+- `jwd corrections mark <id> -applied|-ignored -note "…"` (planned): record
+  the outcome (stations, period, changed rows, reason).
 
 Procedure for the agent, for each pending entry:
 
@@ -327,9 +342,16 @@ Procedure for the agent, for each pending entry:
 5. If unsure (unknown station name, ambiguous period), leave it `pending`
    and report it instead of guessing.
 
-The applied corrections are exported as `corrections/corrections.parquet`
-(entry, date, text, stations, period, changed rows) so that users can see
-what was changed and why.
+The applied corrections are to be exported as
+`corrections/corrections.parquet` (planned: entry, date, text, stations,
+period, changed rows) so that users can see what was changed and why.
+Until then the commit message on the Hub names them.
+
+Applied so far:
+
+| announced | entry | refetch | changed |
+|---|---|---|---|
+| 2026-11-17 … 12-03 | wind direction of 熊谷 (08-25..11-10), 仙台 (09-29..11-06), 宇都宮 (10-20..11-11), 室蘭 (09-29..11-12) | 2026-12-04, s47626,s47590,s47423,s47615 2026-08-25..2026-11-12, 3 requests | only wind directions, shifted by one of 16 points: 熊谷 08-25..09-30, 仙台 09-29..09-30, 室蘭 09-29..11-12 (the later days of 熊谷, 仙台 and 宇都宮 came with the monthly run) |
 
 ## Upload
 
@@ -338,6 +360,7 @@ what was changed and why.
   month files and the metadata); files whose content did not change are
   skipped by the Hub client, month files merged into a year file are
   deleted.
+- Refetch (`jwd-refetch.sh`): its work directory, like monthly.
 - The commit message carries the latest date and, once implemented, the
   IDs of the corrections applied.
 
@@ -398,8 +421,8 @@ fetch only what they need.
 
 1. This document; month files, `manifest.json`, `jwd month`, `jwd monthly`
    without the crawl state, their workflows (done).
-2. `refetch`, `corrections`; run the first monthly update and measure
-   requests and changed rows.
+2. `refetch` (done), `corrections`; run the first monthly update and
+   measure requests and changed rows (done: 2026-12-02).
 3. `latest`.
 
 [update]: https://ds.data.jma.go.jp/obd/stats/data/mdrr/man/update_k.html

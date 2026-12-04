@@ -56,8 +56,8 @@ Global flags: `-interval` (initial pause after each response, default 6s),
 
 Exit codes: 0 ok, 1 error, 3 rate limited, 4 access blocked, 5 maintenance,
 6 request quota reached, 7 days missing from the month file beyond
-`month -max-gap-days`, 8 the monthly refetch removed many rows of an ended
-month (nothing written; `monthly -allow-row-loss`), 130 interrupted.
+`month -max-gap-days`, 8 the refetch of `monthly` or `refetch` removed many
+rows of a month (nothing written; `-allow-row-loss`), 130 interrupted.
 
 ## Updates
 
@@ -84,7 +84,12 @@ HF_TOKEN=...                    # write access to that dataset only
 scripts/jwd-docker.sh jwd-daily.sh     # current month: last 3 days again + up to 3 missing days
 scripts/jwd-docker.sh jwd-monthly.sh   # the last two months again, oldest month into its year file
 scripts/jwd-docker.sh jwd-monthly.sh -dry-run
+scripts/jwd-docker.sh jwd-refetch.sh -stations s47626 -from 2026-08-25 -to 2026-11-10 -note "…"  # an announced correction
 ```
+
+Settings in the environment take precedence over `.env`. `jwd-refetch.sh`
+needs an empty work directory (`JWD_EXPORT_DIR`): it loads and uploads
+everything in it.
 
 `scripts/jwd-docker.sh jwd status` and other `jwd` commands run in the image
 the same way. Without Docker, `scripts/jwd-daily.sh` and

@@ -166,9 +166,9 @@ without the crawl state; see [operations.md](operations.md). In short:
 - `monthly` refetches from the first day of the month before last to
   yesterday (so a month is fetched again after it ended, then goes into
   its year file), downloads the station list and probes new stations.
-  Older years are not refetched; JMA's corrections of past years (see
-  `correctHistory.json`) are to be applied by the planned corrections
-  tooling.
+  Older years are refetched only for JMA's announced corrections (see
+  `correctHistory.json`), with `jwd refetch` for the stations and days
+  named ([operations.md](operations.md#announced-corrections-done-by-an-ai-agent-or-a-person)).
 - `update` (the earlier daily command) still works with the crawl state:
   the last `-lookback-days` (31) for every active station plus
   `-refresh-jobs` requests of the station-years fetched longest ago.
