@@ -61,6 +61,7 @@ fail() {
 dry=false allow=false
 from='' to='' stations='' freq='daily,hourly' note=''
 while [ $# -gt 0 ]; do
+  [[ $1 == -* ]] || fail "unknown argument: $1"
   flag=${1#-}
   flag=${flag#-}
   case "$flag" in

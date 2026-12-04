@@ -72,7 +72,7 @@ done
 # hold files of an earlier run (e.g. a month file that has since gone into
 # its year file on the Hub) or anything else. Only the download cache of
 # hf (.cache) may be there.
-if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(find "$out" -mindepth 1 -maxdepth 1 ! -name .cache -print -quit)" ]; }; then
+if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(find -H "$out" -mindepth 1 -maxdepth 1 ! -name .cache -print -quit)" ]; }; then
   echo "jwd-monthly: $out is not empty; use an empty work directory (JWD_EXPORT_DIR)" >&2
   exit 2
 fi
