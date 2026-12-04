@@ -78,12 +78,14 @@ docker buildx imagetools create \
 
 ## Image access
 
-The image is private while the repository is. The workflows pull it with
-their `GITHUB_TOKEN` (`packages: read`). Another machine needs
-`docker login ghcr.io` with a token that can read packages: a classic
-token with only `read:packages` (fine-grained tokens cannot read GitHub
-Packages). Once the repository is public, make the package public in its
-settings and the login is not needed any more.
+The image is public: anyone can pull it without logging in
+(`docker pull ghcr.io/hotchpotch/japan-weather-dataset:latest`). The
+workflows still log in with their `GITHUB_TOKEN` (`packages: read`), so
+that they keep working if the package is ever made private again; that
+also needs `docker login ghcr.io` with a classic token with only
+`read:packages` on another machine (fine-grained tokens cannot read
+GitHub Packages). The visibility is set in the package settings, not by
+the release.
 
 ## Pinned dependencies
 

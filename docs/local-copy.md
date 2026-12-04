@@ -81,9 +81,8 @@ The released image has `jwd`, the `hf` CLI and the scripts
 (`:vX.Y.Z`, see the
 [releases](https://github.com/hotchpotch/japan-weather-dataset/releases))
 keeps a fixed one.
-The image is private while the repository is (`docker login ghcr.io` with a
-token that can read packages); build it yourself otherwise:
-`docker build -t jwd .` in a clone.
+The image is public (no `docker login` needed); you can also build it
+yourself: `docker build -t jwd .` in a clone.
 
 ```sh
 IMAGE=ghcr.io/hotchpotch/japan-weather-dataset:latest   # or jwd (built yourself)
