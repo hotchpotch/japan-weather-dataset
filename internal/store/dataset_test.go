@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +146,44 @@ func TestImportYearAndMonthFiles(t *testing.T) {
 	var n int
 	if err := s.DB.QueryRow("SELECT count(*) FROM breaks WHERE station_id = 's47662' AND date = DATE '2026-10-01'").Scan(&n); err != nil || n != 1 {
 		t.Errorf("breaks = %d (%v)", n, err)
+	}
+}
+
+// Files that hold a row twice (a month file left beside the year file it
+// went into) are refused; nothing is imported.
+func TestImportRowsRejectsDuplicates(t *testing.T) {
+	ctx := context.Background()
+	src, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	t1 := time.Date(2026, 11, 2, 3, 0, 0, 0, time.UTC)
+	recs := []obsdl.Record{record(day(9, 30), 1), record(day(10, 1), 1), record(day(10, 2), 1)}
+	if err := src.WriteChunk(ctx, obsdl.Daily, "s47662", 2026, day(9, 30), day(10, 2), recs, nil, Fetch{RequestID: 1, FetchedAt: t1, JMADownloadsAt: t1}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	chunk := src.ChunkPath(obsdl.Daily, "s47662", 2026)
+	year, month := dir+"/data.parquet", dir+"/2026-10.parquet"
+	for p, where := range map[string]string{year: "true", month: "month(date) = 10"} {
+		if _, err := src.DB.Exec("COPY (SELECT * FROM read_parquet('" + chunk + "') WHERE " + where + ") TO '" + p + "' (FORMAT parquet)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	n, err := s.ImportRows(ctx, obsdl.Daily, year, month)
+	if !errors.Is(err, ErrDuplicateRows) || !strings.Contains(err.Error(), "2 daily keys") || !strings.Contains(err.Error(), "s47662 2026-10-01") {
+		t.Fatalf("ImportRows = %d, %v; want ErrDuplicateRows", n, err)
+	}
+	if chunks, err := s.Chunks(ctx, obsdl.Daily); err != nil || len(chunks) != 0 {
+		t.Errorf("chunks = %v (%v), want none", chunks, err)
+	}
+	if n, err := s.ImportRows(ctx, obsdl.Daily, year); err != nil || n != 3 {
+		t.Errorf("the year file alone: %d, %v", n, err)
 	}
 }

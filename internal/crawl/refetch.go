@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -29,25 +30,87 @@ type RefetchOptions struct {
 	DryRun       bool
 }
 
+// checkRefetchLoss is checkRowLoss plus the station-months that lost all
+// their rows in the range: a refetch of a few days removes fewer rows than
+// checkRowLoss reports.
+func checkRefetchLoss(f obsdl.Frequency, before, after map[store.StationMonth]int) []string {
+	lost := checkRowLoss(f, before, after)
+	seen := map[string]bool{}
+	for _, l := range lost {
+		seen[l] = true
+	}
+	for k, n := range before {
+		if n > 0 && after[k] == 0 {
+			l := fmt.Sprintf("%s %s %s: %d -> 0 rows", f, k.Station, k.Month.Format("2006-01"), n)
+			if !seen[l] {
+				lost = append(lost, l)
+			}
+		}
+	}
+	sort.Strings(lost)
+	return lost
+}
+
+// unique returns the values in their first order without repeats.
+func unique[T comparable](in []T) []T {
+	var out []T
+	seen := map[T]bool{}
+	for _, v := range in {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// refetchLoadFrom is the first day whose year Refetch loads: the year of
+// from, or the year of the oldest month file when that is earlier (in
+// January, the month files of December are still there; without its year
+// the export would remove that year's directory).
+func refetchLoadFrom(dir string, from time.Time) (time.Time, error) {
+	out := from
+	for _, f := range []obsdl.Frequency{obsdl.Daily, obsdl.Hourly} {
+		months, err := export.MonthFiles(dir, f)
+		if err != nil {
+			return out, err
+		}
+		for m := range months {
+			if m.Before(out) {
+				out = m
+			}
+		}
+	}
+	return out, nil
+}
+
 // Refetch fetches the given stations and days again, without the crawl
 // state (like Monthly): for corrections that JMA made to data older than
 // the monthly run fetches again (データ修正のお知らせ, correctHistory.json).
 //
 //  1. load the stations, the homogeneity breaks and the files of the years
-//     from the year of o.From to the year of yesterday from o.Dataset into
-//     c.Store (a fresh, temporary state directory);
+//     from the year of o.From (or of the oldest month file, if earlier) to
+//     the year of yesterday from o.Dataset into c.Store (a fresh, temporary
+//     state directory); a month file of a month the year files already
+//     hold, or a row key in two files, is an error;
 //  2. refetch o.From..o.To of o.Stations, all elements of each station
 //     (rows that did not change keep their updated_at);
 //  3. stop with ErrRowLoss when the refetch removed many rows of a
-//     station-month, unless o.AllowRowLoss;
-//  4. export into o.Dataset: the year and month files of the loaded years,
-//     stations, homogeneity breaks, the dataset card and manifest.json.
+//     station-month or all its rows in the range (checkRefetchLoss), unless
+//     o.AllowRowLoss;
+//  4. export into o.Dataset as the monthly run does: the changed years and
+//     the years of the recent months (on the 1st, before the monthly run,
+//     this already moves the month before last into its year file, as an
+//     export on any later day of the month would; the monthly run still
+//     fetches it again), stations, homogeneity breaks, the dataset card and
+//     manifest.json.
 //
 // The days must not be later than the latest date of the dataset: newer
 // days are the job of the daily run. Files of other years are neither
 // needed nor touched. A failure before the export leaves o.Dataset as it
 // was.
 func (c *Crawler) Refetch(ctx context.Context, o RefetchOptions) error {
+	o.Stations, o.Frequencies = unique(o.Stations), unique(o.Frequencies)
 	if len(o.Stations) == 0 {
 		return errors.New("refetch needs at least one station")
 	}
@@ -58,7 +121,14 @@ func (c *Crawler) Refetch(ctx context.Context, o RefetchOptions) error {
 		return fmt.Errorf("refetch: -to %s is before -from %s", o.To.Format(time.DateOnly), o.From.Format(time.DateOnly))
 	}
 	yesterday := c.Yesterday()
-	if err := c.loadDataset(ctx, o.Dataset, o.From, yesterday); err != nil {
+	if o.To.After(yesterday) {
+		return fmt.Errorf("refetch: -to %s is after yesterday (%s)", o.To.Format(time.DateOnly), yesterday.Format(time.DateOnly))
+	}
+	loadFrom, err := refetchLoadFrom(o.Dataset, o.From)
+	if err != nil {
+		return err
+	}
+	if err := c.loadDataset(ctx, o.Dataset, loadFrom, yesterday); err != nil {
 		return err
 	}
 	all, err := c.Store.Stations(ctx)
@@ -88,7 +158,10 @@ func (c *Crawler) Refetch(ctx context.Context, o RefetchOptions) error {
 		if err != nil {
 			return err
 		}
-		if !ok || o.To.After(latest) {
+		if !ok {
+			return fmt.Errorf("refetch: the dataset has no %s rows", f)
+		}
+		if o.To.After(latest) {
 			return fmt.Errorf("refetch: -to %s is after the latest %s date of the dataset (%s); newer days are fetched by the daily run",
 				o.To.Format(time.DateOnly), f, latest.Format(time.DateOnly))
 		}
@@ -115,7 +188,7 @@ func (c *Crawler) Refetch(ctx context.Context, o RefetchOptions) error {
 		if err != nil {
 			return err
 		}
-		lost = append(lost, checkRowLoss(f, before[f], after)...)
+		lost = append(lost, checkRefetchLoss(f, before[f], after)...)
 	}
 	if len(lost) > 0 {
 		if !o.AllowRowLoss {

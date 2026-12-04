@@ -62,11 +62,17 @@ func TestMonthPlan(t *testing.T) {
 	}
 }
 
-// fakeTable answers a daily request with one row per day and value(day)
-// for every element.
+// fakeTable answers a request with one row per day (hourly: per hour
+// 1..24) and value(day) for every element.
 func fakeTable(req obsdl.TableRequest, value func(time.Time) string) *obsdl.Table {
 	tab := &obsdl.Table{DownloadedAt: time.Now()}
 	for d := req.From; !d.After(req.To); d = d.AddDate(0, 0, 1) {
+		if req.Frequency == obsdl.Hourly {
+			for h := 1; h <= 24; h++ {
+				tab.Stamps = append(tab.Stamps, obsdl.Stamp{Date: d, Hour: h})
+			}
+			continue
+		}
 		tab.Stamps = append(tab.Stamps, obsdl.Stamp{Date: d})
 	}
 	for range req.Stations {

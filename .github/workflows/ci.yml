@@ -48,8 +48,10 @@ jobs:
         run: for f in scripts/*.sh; do bash -n "$f"; done
       - name: shellcheck
         run: |
-          if command -v shellcheck >/dev/null; then shellcheck scripts/*.sh
+          if command -v shellcheck >/dev/null; then shellcheck scripts/*.sh scripts/test/*.sh
           else echo "shellcheck is not installed on this runner; skipped"; fi
+      - name: script tests (stub hf and jwd)
+        run: bash scripts/test/run.sh
 
   image:
     name: Image build

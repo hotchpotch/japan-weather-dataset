@@ -280,8 +280,13 @@ in it:
 
 `jwd monthly` refuses to run when a year file listed by `manifest.json`
 (`year_files_through`) is missing, or a month file is older than the years
-it reads: the export would lose rows. A failure before the export leaves
-the directory as it was and nothing is uploaded; the run can be repeated
+it reads: the export would lose rows. It also refuses a month file of a
+month the year files already hold (left in the directory by an earlier
+run), and the import refuses files that hold a row twice: the export would
+duplicate rows. `jwd-monthly.sh` refuses a work directory that is not empty
+(only the `hf` cache `.cache` may be there), because everything in it is
+loaded and uploaded. A failure before the export leaves the directory as it
+was and nothing is uploaded; the run can be repeated in an empty directory
 (by hand with `workflow_dispatch`).
 
 Plan measured on 2026-11-11 (`jwd monthly -dry-run` on the 2026 files
@@ -310,19 +315,41 @@ program provides the tools:
   `correctHistory.json` (one GET; entries newer than the last check).
 - `jwd refetch -dataset DIR -stations ID,… -from YYYY-MM-DD -to YYYY-MM-DD [-frequency daily,hourly] [-allow-row-loss] [-dry-run]`:
   fetch exactly that range again, without the crawl state, like `jwd
-  monthly`: it loads the stations, the homogeneity breaks, all month files
-  and the year files from the year of `-from` to yesterday's year from
-  DIR, refetches all elements of the stations (rows that did not change
-  keep their `updated_at`), stops with exit code 8 when a station-month
-  lost at least two days of rows and more than a tenth of them, and
-  exports the loaded years into DIR. `-to` must not be after the latest
-  date of the dataset (newer days are the daily run's).
-  `scripts/jwd-refetch.sh -stations … -from … -to … -note "…"` downloads
-  these files from the Hub into an empty `JWD_EXPORT_DIR`, runs it and
-  uploads the result (the note goes into the commit message); with
-  `-dry-run` it prints the plan only. Do not run it while a daily or
-  monthly run is uploading: the last upload wins (the next daily run
-  repairs the current month, nothing repairs an older file).
+  monthly`:
+  1. load the stations, the homogeneity breaks, all month files and the
+     year files from the year of `-from` (or of the oldest month file, if
+     earlier: in January, December is still a month file) to yesterday's
+     year from DIR;
+  2. refetch all elements of the stations (repeated stations and
+     frequencies are sent once; rows that did not change keep their
+     `updated_at`);
+  3. stop with exit code 8 when a station-month lost at least two days of
+     rows and more than a tenth of them, or all its rows in the range;
+  4. export into DIR as the monthly run does: the changed years and the
+     years of the recent months. On the 1st, before the monthly run, this
+     already moves the month before last into its year file, as an export
+     on any later day would; the monthly run still fetches it again.
+
+  `-to` must not be after yesterday or the latest date of the dataset
+  (newer days are the daily run's). Extra arguments are an error.
+- `scripts/jwd-refetch.sh -stations … -from … -to … [-frequency …] [-note "…"] [-allow-row-loss] [-dry-run]`
+  downloads these files from the Hub into a new temporary directory, runs
+  `jwd refetch` there and uploads the directory (the note goes into the
+  commit message); it removes the directory at the end. It accepts only
+  these flags and checks the dates and station IDs before downloading.
+  With `-dry-run` it prints the plan and uploads nothing.
+  - **It replaces the files on the Hub with its copy:** a daily or monthly
+    run that uploads between its download and its upload is undone (a new
+    month file of that run is even deleted). The next daily run repairs
+    the current month; nothing repairs a monthly run. Run it only when no
+    update is due or running (`gh run list`), e.g. in the morning after
+    the daily run.
+  - **Use a released image or a build of `main`,** as for the updates.
+    The first correction (below) was applied with a local build before
+    the release; until a `refetch` workflow in the `hf-dataset`
+    concurrency group exists, or the script checks that the Hub did not
+    change since its download, do not apply further corrections from a
+    local machine.
 - `jwd corrections mark <id> -applied|-ignored -note "…"` (planned): record
   the outcome (stations, period, changed rows, reason).
 
@@ -360,7 +387,7 @@ Applied so far:
   month files and the metadata); files whose content did not change are
   skipped by the Hub client, month files merged into a year file are
   deleted.
-- Refetch (`jwd-refetch.sh`): its work directory, like monthly.
+- Refetch (`jwd-refetch.sh`): its temporary work directory, like monthly.
 - The commit message carries the latest date and, once implemented, the
   IDs of the corrections applied.
 

@@ -87,9 +87,12 @@ scripts/jwd-docker.sh jwd-monthly.sh -dry-run
 scripts/jwd-docker.sh jwd-refetch.sh -stations s47626 -from 2026-08-25 -to 2026-11-10 -note "…"  # an announced correction
 ```
 
-Settings in the environment take precedence over `.env`. `jwd-refetch.sh`
-needs an empty work directory (`JWD_EXPORT_DIR`): it loads and uploads
-everything in it.
+Settings in the environment take precedence over `.env`. `jwd-monthly.sh`
+needs an empty or missing `JWD_EXPORT_DIR`: it loads and uploads
+everything in it. `jwd-refetch.sh` works in a new temporary directory; it
+needs an image (or `bin/jwd`) with `jwd refetch`, and the rules in
+[operations.md](operations.md#announced-corrections-done-by-an-ai-agent-or-a-person)
+(no update may run meanwhile).
 
 `scripts/jwd-docker.sh jwd status` and other `jwd` commands run in the image
 the same way. Without Docker, `scripts/jwd-daily.sh` and

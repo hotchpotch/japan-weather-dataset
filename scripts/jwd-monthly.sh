@@ -8,7 +8,8 @@
 #
 # Settings from the environment or .env in the repository root:
 # HF_DATASET_REPO (required), HF_TOKEN (otherwise the token of
-# `hf auth login`), JWD_EXPORT_DIR (work directory, default ./dataset).
+# `hf auth login`), JWD_EXPORT_DIR (work directory, default ./dataset; must
+# be empty or missing: everything in it is loaded and uploaded).
 # Nothing is uploaded when jwd fails or with -dry-run. Exits with jwd's exit
 # code (see README).
 set -u
@@ -66,6 +67,15 @@ include=(--include manifest.json --include stations/stations.parquet
 for ((y = from_year; y <= to_year; y++)); do
   include+=(--include "daily/year=$y/data.parquet" --include "hourly/year=$y/data.parquet")
 done
+
+# Everything in the work directory is loaded and uploaded, so it must not
+# hold files of an earlier run (e.g. a month file that has since gone into
+# its year file on the Hub) or anything else. Only the download cache of
+# hf (.cache) may be there.
+if [ -e "$out" ] && { [ ! -d "$out" ] || [ -n "$(find "$out" -mindepth 1 -maxdepth 1 ! -name .cache -print -quit)" ]; }; then
+  echo "jwd-monthly: $out is not empty; use an empty work directory (JWD_EXPORT_DIR)" >&2
+  exit 2
+fi
 
 log "downloading the metadata, the month files and the year files $from_year-$to_year from $repo"
 mkdir -p "$out"
