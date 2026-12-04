@@ -83,15 +83,27 @@ run "trailing -note" 2 "$R" "${ok[@]}" -note && refuse "trailing -note" '^hf'
 run "unknown flag" 2 "$R" "${ok[@]}" -dataset /x && refuse "unknown flag" '^hf'
 run "dry-run with a value" 2 "$R" "${ok[@]}" -dry-run=1 && refuse "dry-run with a value" '^hf'
 run "positional" 2 "$R" "${ok[@]}" s1 && refuse "positional" '^hf'
+run "flag name without a dash" 2 "$R" "${ok[@]}" dry-run && refuse "flag name without a dash" '^hf'
 run "bad date" 2 "$R" -stations s1 -from 08-25-2026 -to 2026-09-02 && refuse "bad date" '^hf'
 run "bad stations" 2 "$R" -stations "s1, s2" -from 2026-09-01 -to 2026-09-02 && refuse "bad stations" '^hf'
 run "bad frequency" 2 "$R" "${ok[@]}" -frequency daily,minutely && refuse "bad frequency" '^hf'
 run "missing -to" 2 "$R" -stations s1 -from 2026-09-01 && refuse "missing -to" '^hf'
 
 # A dry run passes -dry-run to jwd and uploads nothing.
+# removed <name>: the work directory jwd was given no longer exists.
+removed() {
+  local dir
+  dir=$(sed -n 's/^dataset //p' "$log")
+  if [ -z "$dir" ] || [ -e "$dir" ]; then
+    echo "FAIL $1: the work directory '$dir' was not removed"
+    fails=$((fails + 1))
+  fi
+}
+
 if run "dry run" 0 "$R" "${ok[@]}" --dry-run; then
   expect "dry run" '^jwd .* refetch .*-dry-run'
   refuse "dry run" '^hf upload'
+  removed "dry run"
 fi
 
 # A run downloads into a new temporary directory, runs jwd there with the
@@ -100,16 +112,12 @@ if run "run" 0 "$R" -stations=s47626 -from 2025-12-30 -to=2026-01-02 -frequency 
   expect "run" '^hf download test/repo .*--local-dir '"$tmp"'/jwd-refetch\.'
   expect "run" 'daily/year=2025/data\.parquet'
   expect "run" '^jwd -interval 6s -min-interval 5s refetch -dataset '"$tmp"'/jwd-refetch\.[^ ]+ -stations s47626 -from 2025-12-30 -to 2026-01-02 -frequency daily -allow-row-loss$'
-  expect "run" '^hf upload test/repo '"$tmp"'/jwd-refetch\.[^ ]+ \. .*--commit-message Refetch s47626 2025-12-30\.\.2026-01-02: JMA: wind$'
-  dir=$(sed -n 's/^dataset //p' "$log")
-  if [ -z "$dir" ] || [ -e "$dir" ]; then
-    echo "FAIL run: the work directory $dir was not removed"
-    fails=$((fails + 1))
-  fi
+  expect "run" '^hf upload test/repo '"$tmp"'/jwd-refetch\.[^ ]+ \. --repo-type dataset --exclude \.cache/\* --delete \*/year=\*/\?\?\?\?-\?\?\.parquet --commit-message Refetch s47626 2025-12-30\.\.2026-01-02: JMA: wind$'
+  removed "run"
 fi
 
 # jwd failing (e.g. exit code 8, row loss) uploads nothing.
-JWD_EXIT=8 run "jwd fails" 8 "$R" "${ok[@]}" && refuse "jwd fails" '^hf upload'
+JWD_EXIT=8 run "jwd fails" 8 "$R" "${ok[@]}" && refuse "jwd fails" '^hf upload' && removed "jwd fails"
 
 # The environment wins over .env.
 printf 'HF_DATASET_REPO=from/env-file\n' >"$root/.env"
@@ -121,6 +129,10 @@ rm "$root/.env"
 mkdir -p "$tmp/m1/daily/year=2026" "$tmp/m2/.cache"
 touch "$tmp/m1/daily/year=2026/2026-10.parquet" "$tmp/m2/.cache/x"
 JWD_EXPORT_DIR=$tmp/m1 run "monthly, stale dir" 2 "$M" && refuse "monthly, stale dir" '^hf'
+ln -s "$tmp/m1" "$tmp/m1link"
+JWD_EXPORT_DIR=$tmp/m1link run "monthly, link to a stale dir" 2 "$M" && refuse "monthly, link to a stale dir" '^hf'
+mkdir -p "$tmp/m5" && touch "$tmp/m5/.env"
+JWD_EXPORT_DIR=$tmp/m5 run "monthly, dotfile" 2 "$M" && refuse "monthly, dotfile" '^hf'
 touch "$tmp/m3"
 JWD_EXPORT_DIR=$tmp/m3 run "monthly, file as dir" 2 "$M" && refuse "monthly, file as dir" '^hf'
 JWD_EXPORT_DIR=$tmp/m2 run "monthly, cache only" 0 "$M" -dry-run && expect "monthly, cache only" '^jwd .*monthly -dataset '"$tmp"'/m2 -dry-run'
